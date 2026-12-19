@@ -21,22 +21,40 @@ jobs:
           elif [ -f "ConfigBatchAndroid/settings.gradle.kts" ]; then
             echo "dir=ConfigBatchAndroid" >> "$GITHUB_OUTPUT"
           else
-            echo "settings.gradle.kts não encontrado na raiz nem em ConfigBatchAndroid/"
+            echo "ERRO: settings.gradle.kts não encontrado."
             ls -la
+            exit 1
+          fi
+          PROJECT_DIR=$(cat "$GITHUB_OUTPUT" | grep '^dir=' | cut -d= -f2)
+          if [ ! -d "$PROJECT_DIR/app" ] || [ ! -d "$PROJECT_DIR/gradle" ]; then
+            echo "ERRO: Faltam as pastas app/ ou gradle/ dentro de $PROJECT_DIR"
+            ls -la "$PROJECT_DIR"
             exit 1
           fi
 
       - name: Configurar JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar Build Tools e API 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Preparar Android SDK 35
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERRO: sdkmanager não encontrado em $SDK_ROOT"
+            exit 1
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Configurar Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
