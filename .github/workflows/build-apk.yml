@@ -13,24 +13,85 @@ jobs:
       - name: Clonar repositório
         uses: actions/checkout@v4
 
-      - name: Localizar projeto Android
+      - name: Organizar estrutura Android
         id: find
         run: |
-          if [ -f "settings.gradle.kts" ]; then
+          if [ -d "app/src/main/java" ] && [ -f "gradle/libs.versions.toml" ]; then
+            echo "Estrutura padrão detectada."
             echo "dir=." >> "$GITHUB_OUTPUT"
-          elif [ -f "ConfigBatchAndroid/settings.gradle.kts" ]; then
+            exit 0
+          fi
+
+          if [ -d "ConfigBatchAndroid/app/src/main/java" ] && [ -f "ConfigBatchAndroid/gradle/libs.versions.toml" ]; then
+            echo "Estrutura padrão detectada em ConfigBatchAndroid/."
             echo "dir=ConfigBatchAndroid" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Arquivos soltos detectados: reconstruindo pastas em android_build/"
+          mkdir -p android_build/gradle/wrapper
+          mkdir -p android_build/app/src/main/java/com/configbatch/android/ui
+          mkdir -p android_build/app/src/main/res/values
+          mkdir -p android_build/app/src/main/res/xml
+          mkdir -p android_build/app/src/main/res/drawable
+
+          copy_if_exists() {
+            if [ -f "$1" ]; then
+              cp "$1" "$2"
+            else
+              echo "AVISO: arquivo não encontrado -> $1"
+            fi
+          }
+
+          copy_if_exists "settings.gradle.kts" "android_build/settings.gradle.kts"
+          copy_if_exists "gradle.properties" "android_build/gradle.properties"
+          copy_if_exists "libs.versions.toml" "android_build/gradle/libs.versions.toml"
+          copy_if_exists "gradle-wrapper.properties" "android_build/gradle/wrapper/gradle-wrapper.properties"
+          copy_if_exists "proguard-rules.pro" "android_build/app/proguard-rules.pro"
+          copy_if_exists "AndroidManifest.xml" "android_build/app/src/main/AndroidManifest.xml"
+
+          copy_if_exists "strings.xml" "android_build/app/src/main/res/values/strings.xml"
+          copy_if_exists "themes.xml" "android_build/app/src/main/res/values/themes.xml"
+          copy_if_exists "backup_rules.xml" "android_build/app/src/main/res/xml/backup_rules.xml"
+          copy_if_exists "data_extraction_rules.xml" "android_build/app/src/main/res/xml/data_extraction_rules.xml"
+          copy_if_exists "tv_banner.xml" "android_build/app/src/main/res/drawable/tv_banner.xml"
+
+          for kt in ConfigModels.kt ConfigGenerator.kt HexInspector.kt SafStorageHelper.kt MainViewModel.kt MainActivity.kt; do
+            copy_if_exists "$kt" "android_build/app/src/main/java/com/configbatch/android/$kt"
+          done
+          for kt in ConfigBatchTheme.kt ConfigBatchApp.kt; do
+            copy_if_exists "$kt" "android_build/app/src/main/java/com/configbatch/android/ui/$kt"
+          done
+
+          if [ -f "build.gradle.kts" ] && grep -q "applicationId" "build.gradle.kts"; then
+            cp "build.gradle.kts" "android_build/app/build.gradle.kts"
           else
-            echo "ERRO: settings.gradle.kts não encontrado."
-            ls -la
+            echo "ERRO: build.gradle.kts do módulo app não encontrado."
             exit 1
           fi
-          PROJECT_DIR=$(cat "$GITHUB_OUTPUT" | grep '^dir=' | cut -d= -f2)
-          if [ ! -d "$PROJECT_DIR/app" ] || [ ! -d "$PROJECT_DIR/gradle" ]; then
-            echo "ERRO: Faltam as pastas app/ ou gradle/ dentro de $PROJECT_DIR"
-            ls -la "$PROJECT_DIR"
-            exit 1
-          fi
+
+          cat > android_build/build.gradle.kts << 'EOF'
+          plugins {
+              alias(libs.plugins.android.application) apply false
+              alias(libs.plugins.kotlin.android) apply false
+              alias(libs.plugins.kotlin.compose) apply false
+          }
+          EOF
+
+          for req in \
+            "android_build/settings.gradle.kts" \
+            "android_build/gradle/libs.versions.toml" \
+            "android_build/app/build.gradle.kts" \
+            "android_build/app/src/main/AndroidManifest.xml" \
+            "android_build/app/src/main/java/com/configbatch/android/MainActivity.kt"; do
+            if [ ! -f "$req" ]; then
+              echo "ERRO: falta arquivo obrigatório -> $req"
+              ls -la
+              exit 1
+            fi
+          done
+
+          echo "dir=android_build" >> "$GITHUB_OUTPUT"
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v5
