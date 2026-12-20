@@ -48,7 +48,8 @@ jobs:
           copy_if_exists "themes.xml" "android_build/app/src/main/res/values/themes.xml"
           copy_if_exists "backup_rules.xml" "android_build/app/src/main/res/xml/backup_rules.xml"
           copy_if_exists "data_extraction_rules.xml" "android_build/app/src/main/res/xml/data_extraction_rules.xml"
-          copy_if_exists "tv_banner.xml" "android_build/app/src/main/res/drawable/tv_banner.xml"
+          copy_if_exists "ic_launcher.png" "android_build/app/src/main/res/drawable/ic_launcher.png"
+copy_if_exists "tv_banner.png" "android_build/app/src/main/res/drawable/tv_banner.png"
 
           for kt in ConfigModels.kt ConfigGenerator.kt HexInspector.kt SafStorageHelper.kt MainViewModel.kt MainActivity.kt; do
             copy_if_exists "$kt" "android_build/app/src/main/java/com/configbatch/android/$kt"
